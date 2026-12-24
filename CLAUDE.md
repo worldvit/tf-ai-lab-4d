@@ -1,0 +1,12 @@
+# tf-lab 작업 규칙
+- Terraform 1.17, AWS Provider 6.x, 리전 ap-northeast-2를 쓴다.
+- versions.tf는 사람이 관리한다. provider 블록과 terraform 블록을 만들거나 수정하지 않는다.
+- AMI ID를 코드에 직접 쓰지 않는다. SSM 파라미터 /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 를 읽는다.
+- 22번 포트와 key_name을 쓰지 않는다. 0.0.0.0/0 인바운드는 80번만 허용한다.
+- 보안 그룹 규칙은 aws_vpc_security_group_ingress_rule, aws_vpc_security_group_egress_rule 리소스로 분리한다. 인라인 규칙을 쓰지 않는다.
+- 태그는 versions.tf의 default_tags를 쓰고, 리소스 이름은 tfai-dN- 접두사로 시작한다.
+- 파일을 수정한 뒤에는 terraform fmt, validate, plan 순서로 실행한다. plan의 추가·변경·삭제 개수와 교체(replace) 항목을 요약해 보고한다.
+- terraform apply와 destroy는 실행하지 않는다. 사람이 직접 실행한다.
+- terraform.tfstate 파일, 인증 정보, 환경 변수 값을 읽거나 출력하지 않는다.
+- .checkov.yaml, .trivyignore 같은 검사 예외 파일은 수정하지 않는다. 검사 실패는 코드를 고쳐 해결한다.
+- 모르는 인자나 동작은 추측하지 말고 모른다고 답한다.

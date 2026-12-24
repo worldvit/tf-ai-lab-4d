@@ -1,0 +1,9 @@
+terraform {
+  backend "s3" {
+    bucket       = "tfai-d4-state-내이름영문"
+    key          = "day4/terraform.tfstate"
+    region       = "ap-northeast-2"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
