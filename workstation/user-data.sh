@@ -4,6 +4,9 @@ CODE_SERVER_PASSWORD='여기를내비밀번호로'
 # 부팅 직후에는 네트워크(DNS)가 준비되기 전일 수 있어, 패키지 저장소에 닿을 때까지 재시도
 for i in $(seq 1 30); do dnf makecache -q && break; sleep 10; done
 dnf install -y git jq unzip python3-pip dnf-plugins-core
+# 스왑 2GB: 메모리 부족으로 브라우저 VS Code가 끊기는 것을 방지
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
 # Terraform 1.17.x (HashiCorp 공식 저장소)
 dnf config-manager --add-repo https://rpm.releases.hashicorp.com/AmazonLinux/hashicorp.repo
 dnf install -y 'terraform-1.17.*'
