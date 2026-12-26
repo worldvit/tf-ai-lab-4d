@@ -1,0 +1,66 @@
+#!/bin/bash
+set -euxo pipefail
+for i in $(seq 1 30); do dnf makecache -q && break; sleep 10; done
+dnf install -y tomcat10 java-21-amazon-corretto-headless jq
+
+install -d -m 750 -o root -g tomcat /etc/tfai-db
+set +x
+SECRET=$(aws secretsmanager get-secret-value --region ap-northeast-2 --secret-id '${secret_arn}' --query SecretString --output text)
+printf '%s' "$SECRET" | jq -rj .password > /etc/tfai-db/password
+unset SECRET
+set -x
+chgrp tomcat /etc/tfai-db/password
+chmod 640 /etc/tfai-db/password
+
+ROOT=/var/lib/tomcat10/webapps/ROOT
+mkdir -p $ROOT/WEB-INF/lib
+curl -fsSL -o $ROOT/WEB-INF/lib/mariadb-java-client.jar \
+  https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/${jdbc_version}/mariadb-java-client-${jdbc_version}.jar
+
+echo ok > $ROOT/health.jsp
+
+cat > $ROOT/index.jsp <<'JSP'
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="java.sql.*, java.nio.file.*, java.net.InetAddress" %>
+<%!
+  static String esc(String s) {
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+  }
+%>
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>3 Tier</title></head><body>
+<h1>3 Tier 방명록</h1>
+<p>응답한 앱 서버: <%= InetAddress.getLocalHost().getHostName() %></p>
+<form method="post">
+  <input name="msg" maxlength="100" required>
+  <button type="submit">저장</button>
+</form>
+<ul>
+<%
+  request.setCharacterEncoding("UTF-8");
+  Class.forName("org.mariadb.jdbc.Driver");
+  String url = "jdbc:mariadb://${db_host}:3306/appdb?sslMode=trust";
+  String password = Files.readString(Path.of("/etc/tfai-db/password"));
+  try (Connection c = DriverManager.getConnection(url, "admin", password)) {
+    try (Statement s = c.createStatement()) {
+      s.execute("CREATE TABLE IF NOT EXISTS guestbook (id INT AUTO_INCREMENT PRIMARY KEY, msg VARCHAR(100)) CHARACTER SET utf8mb4");
+    }
+    String msg = request.getParameter("msg");
+    if ("POST".equals(request.getMethod()) && msg != null && !msg.isBlank()) {
+      try (PreparedStatement p = c.prepareStatement("INSERT INTO guestbook (msg) VALUES (?)")) {
+        p.setString(1, msg);
+        p.executeUpdate();
+      }
+    }
+    try (Statement s = c.createStatement();
+         ResultSet r = s.executeQuery("SELECT msg FROM guestbook ORDER BY id DESC LIMIT 10")) {
+      while (r.next()) out.println("<li>" + esc(r.getString(1)) + "</li>");
+    }
+  }
+%>
+</ul>
+</body></html>
+JSP
+
+chown -R tomcat:tomcat $ROOT
+systemctl enable --now tomcat10
